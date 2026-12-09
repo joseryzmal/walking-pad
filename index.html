@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walking Pad</title>
+<style>
+  :root {
+    --bg: #f4f4f1; --card: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e2e1dc;
+    --accent: #2f6f4f; --accent-ink: #ffffff; --stop: #c0392b; --stop-ink: #ffffff;
+    --warn-bg: #fff4d6; --warn-ink: #6a4b00; --err-bg: #fde3e0; --err-ink: #7a1d14;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --card: #1e1e1c; --ink: #ecebe6; --muted: #9a9993; --line: #33332f;
+      --accent: #5fb488; --accent-ink: #0d1f15; --stop: #e5534b; --stop-ink: #ffffff;
+      --warn-bg: #3a2f10; --warn-ink: #f3d78a; --err-bg: #3d1a16; --err-ink: #f6b3aa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  .status { color: var(--muted); font-size: 14px; }
+  .status b { color: var(--ink); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  button {
+    font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    padding: 10px 16px; cursor: pointer; min-height: 44px;
+  }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  button.stop { background: var(--stop); color: var(--stop-ink); border-color: transparent; font-weight: 700; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .banner { border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+  .banner.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .banner.err { background: var(--err-bg); color: var(--err-ink); }
+  [hidden] { display: none !important; }
+
+  .speed { text-align: center; padding: 8px 0 4px; }
+  .speed .value { font-size: 72px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .speed .unit { color: var(--muted); font-size: 16px; }
+  .speed .target { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; }
+  .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .controls { display: grid; gap: 10px; }
+  .controls .main { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  .controls .adjust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .controls .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  button.big { font-size: 18px; min-height: 56px; }
+  .autostop { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; }
+  .autostop label { display: inline; font-size: 14px; }
+  .autostop button { min-height: 38px; padding: 6px 12px; }
+  #autoStopLeft { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #autoStopLeft.soon { background: var(--warn-bg); color: var(--warn-ink); padding: 2px 8px; border-radius: 6px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+
+  details > summary { cursor: pointer; font-weight: 600; }
+  details[open] > summary { margin-bottom: 12px; }
+  .svc { margin-bottom: 12px; }
+  .svc h3 { font-size: 14px; margin: 0 0 4px; font-family: var(--mono); }
+  .svc ul { margin: 0; padding-left: 18px; font-family: var(--mono); font-size: 13px; }
+  .svc .props { color: var(--muted); }
+  label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+  input[type=text], select {
+    font: 13px var(--mono); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); min-height: 38px;
+  }
+  .grow { flex: 1 1 200px; }
+  #log {
+    font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 10px 0 0;
+  }
+  #log .t { color: var(--muted); }
+  #log .e { color: var(--stop); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Walking Pad</h1>
+    <div class="status" id="status">Not connected</div>
+  </header>
+
+  <div class="banner err" id="noBluetooth" hidden>
+    This browser can't use Bluetooth. Open this page in <b>Chrome</b> or <b>Edge</b> at <b>http://localhost:8080</b>.
+  </div>
+  <div class="banner warn" id="dropped" hidden>
+    Connection to the pad was lost. Controls are disabled. <button id="reconnect">Reconnect</button>
+  </div>
+  <div class="banner warn" id="notFtms" hidden>
+    Connected, but this pad doesn't expose the standard treadmill (FTMS) service, so the controls can't drive it yet.
+    Open <b>Discovery</b> below and press buttons on the pad's remote. The raw data logged there is what's needed to map its own protocol.
+  </div>
+  <div class="banner err" id="error" hidden></div>
+
+  <section class="card" id="connectCard">
+    <div class="row">
+      <button class="primary" id="connect">Connect to walking pad</button>
+      <button id="connectAll">Show all devices</button>
+      <button id="disconnect" hidden>Disconnect</button>
+    </div>
+    <p class="hint">Turn the pad on and close the Gymax phone app first. A pad usually accepts only one connection at a time.
+      If your pad isn't in the list, try <b>Show all devices</b>. After the first time, <b>Connect</b> goes straight to the pad you picked, where the browser supports it.</p>
+  </section>
+
+  <section class="card">
+    <div class="speed">
+      <div><span class="value" id="speed">0.0</span> <span class="unit">km/h</span></div>
+      <div class="target" id="target">&nbsp;</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Time</div><div class="v" id="time">—</div></div>
+      <div class="stat"><div class="k">Distance</div><div class="v" id="dist">—</div></div>
+      <div class="stat"><div class="k">Calories</div><div class="v" id="kcal">—</div></div>
+    </div>
+    <div class="controls">
+      <div class="main">
+        <button class="primary big ctl" id="start" disabled>Start</button>
+        <button class="stop big ctl" id="stop" disabled>Stop</button>
+      </div>
+      <div class="adjust">
+        <button class="big ctl" id="slower" disabled aria-label="Slower by 0.5 km/h">− 0.5</button>
+        <button class="big ctl" id="faster" disabled aria-label="Faster by 0.5 km/h">+ 0.5</button>
+      </div>
+      <div class="presets" id="presets"></div>
+      <div class="autostop">
+        <label for="autoStop">Auto-stop after</label>
+        <select id="autoStop">
+          <option value="0">Off</option>
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+          <option value="45">45 min</option>
+          <option value="60">1 hour</option>
+          <option value="90">1.5 hours</option>
+          <option value="120">2 hours</option>
+        </select>
+        <span id="autoStopLeft"></span>
+        <button id="autoStopMore" hidden>+15 min</button>
+      </div>
+      <p class="hint" id="range">Press <kbd>Esc</kbd> at any time to stop the belt.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <details id="discovery">
+      <summary>Discovery &amp; raw log</summary>
+      <div id="services"><p class="hint">Connect to see the pad's Bluetooth services.</p></div>
+
+      <div class="row" id="rawWrite" hidden>
+        <label class="grow">Characteristic
+          <select id="rawChar"></select>
+        </label>
+        <label class="grow">Bytes (hex)
+          <input type="text" id="rawHex" placeholder="e.g. 07 or F7 A2 01 00 FD">
+        </label>
+        <button id="rawSend" style="align-self:end">Send</button>
+      </div>
+
+      <div class="row" style="margin-top:12px">
+        <label class="grow">Extra service UUIDs to look for (comma separated, applies on next connect)
+          <input type="text" id="extraSvcs" placeholder="e.g. fff0, 0000ff00-0000-1000-8000-00805f9b34fb">
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:12px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="logFtmsData"> Log treadmill data frames (about one per second)</label>
+        <button id="copyLog">Copy log</button>
+        <button id="clearLog">Clear log</button>
+      </div>
+      <pre id="log" aria-live="off"></pre>
+    </details>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+// ---------- Constants ----------
+const FTMS = 0x1826;
+const C = {
+  treadmillData: 0x2acd,
+  speedRange:    0x2ad4,
+  controlPoint:  0x2ad9,
+  machineStatus: 0x2ada,
+  trainingStatus:0x2ad3,
+  feature:       0x2acc,
+};
+const OPTIONAL_SERVICES = [
+  FTMS, 0x180a, 0x180f, 0x1800, 0x1801,
+  0xfff0, 0xffe0, 0xfe00, 0xffc0, 0xfee7, 0xff00, 0xfd00,
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',            // Nordic UART
+  '0000ae00-0000-1000-8000-00805f9b34fb',            // common Chinese BLE module
+];
+const NAME_PREFIXES = ['ESLinker', 'EsangLinker', 'Esang', 'Gymax', 'GYMAX', 'KS-', 'Walking', 'WalkingPad', 'FS-', 'TM'];
+const KNOWN = {
+  0x1826: 'Fitness Machine (FTMS)', 0x180a: 'Device Information', 0x180f: 'Battery',
+  0x1800: 'Generic Access', 0x1801: 'Generic Attribute',
+  0x2acd: 'Treadmill Data', 0x2ad4: 'Supported Speed Range', 0x2ad9: 'Control Point',
+  0x2ada: 'Machine Status', 0x2ad3: 'Training Status', 0x2acc: 'Machine Feature',
+  0x2a29: 'Manufacturer', 0x2a24: 'Model Number', 0x2a26: 'Firmware', 0x2a19: 'Battery Level',
+};
+const CP_RESULT = { 1: 'success', 2: 'not supported', 3: 'invalid parameter', 4: 'operation failed', 5: 'control not permitted' };
+const STEP = 0.5;
+
+// ---------- State ----------
+let device = null;
+let chars = {};          // FTMS characteristics by short id
+let allChars = [];       // every characteristic found, for discovery / raw write
+let hasControl = false;
+let running = false;
+let currentSpeed = 0;
+let targetSpeed = null;
+let range = { min: 0.5, max: 6, inc: 0.1 };
+let userDisconnect = false;
+let autoStopAt = 0;      // Date.now() time at which the auto-stop timer stops the belt; 0 = not counting
+let autoStopFired = false, autoStopNote = '';
+let driver = null;       // { name, start, stop, setSpeed } for the protocol the pad speaks
+
+// ---------- DOM helpers ----------
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+const LOG_MAX = 2000;
+
+// Chrome hands back the same characteristic objects on every reconnect, so a plain
+// addEventListener would stack a new handler each time. listen() keeps one per key.
+const listeners = new WeakMap();
+function listen(ch, key, fn) {
+  const byKey = listeners.get(ch) || {};
+  if (byKey[key]) ch.removeEventListener('characteristicvaluechanged', byKey[key]);
+  ch.addEventListener('characteristicvaluechanged', fn);
+  byKey[key] = fn;
+  listeners.set(ch, byKey);
+}
+
+// The log is also kept in localStorage, so it survives reloads and dropped connections.
+const LOG_KEY = 'padLog';
+let logLines = [];
+let logSaveTimer = null;
+function saveLog() {
+  clearTimeout(logSaveTimer); logSaveTimer = null;
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(logLines)); } catch { /* storage full: keep going */ }
+}
+function appendLogLine(t, msg, cls) {
+  const line = document.createElement('div');
+  line.innerHTML = `<span class="t">${t}</span> `;
+  const body = document.createElement('span');
+  if (cls) body.className = cls;
+  body.textContent = msg;
+  line.appendChild(body);
+  const atBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 4;
+  logEl.appendChild(line);
+  while (logEl.childElementCount > LOG_MAX) logEl.firstChild.remove();
+  if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+}
+function log(msg, cls) {
+  const d = new Date();
+  const t = d.toLocaleTimeString([], { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  appendLogLine(t, msg, cls);
+  logLines.push([t, msg, cls || '']);
+  if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
+  if (!logSaveTimer) logSaveTimer = setTimeout(saveLog, 500);
+}
+function restoreLog() {
+  try { logLines = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch { logLines = []; }
+  for (const [t, msg, cls] of logLines) appendLogLine(t, msg, cls);
+  if (logLines.length) log('—— page loaded (lines above are from before) ——');
+}
+function showError(msg) {
+  $('error').textContent = msg;
+  $('error').hidden = !msg;
+  if (msg) log(msg, 'e');
+}
+const hex = dv => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), b => b.toString(16).padStart(2, '0')).join(' ');
+function shortUuid(uuid) {
+  const m = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.exec(uuid);
+  return m ? parseInt(m[1], 16) : null;
+}
+function uuidLabel(uuid) {
+  const s = shortUuid(uuid);
+  if (s === null) return uuid;
+  const name = KNOWN[s];
+  return '0x' + s.toString(16).padStart(4, '0') + (name ? ` ${name}` : '');
+}
+function setControls(enabled) {
+  document.querySelectorAll('.ctl').forEach(b => b.disabled = !enabled);
+  if (enabled) updateButtons();
+}
+// Start follows the belt. Stop and the speed buttons stay available whenever
+// connected: Stop must always work, and a speed button starts the belt if needed.
+function updateButtons() {
+  if (!driver) return;
+  const starting = driver.name === 'ESLinker' && [0x01, 0x07].includes(esState);
+  $('start').disabled = running;
+  $('start').textContent = starting ? 'Starting…' : 'Start';
+}
+function fmtTime(s) {
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+function renderSpeed() {
+  $('speed').textContent = currentSpeed.toFixed(1);
+  $('target').innerHTML = targetSpeed !== null && running ? `Target ${targetSpeed.toFixed(1)} km/h` : '&nbsp;';
+  updateButtons();
+  syncAutoStop();
+}
+
+// ---------- Auto-stop timer ----------
+// The countdown starts when the belt starts and is cleared when it stops, however it stops.
+const autoStopMinutes = () => +$('autoStop').value || 0;
+function syncAutoStop() {
+  if (running && !autoStopAt && autoStopMinutes()) {
+    autoStopAt = Date.now() + autoStopMinutes() * 60000;
+    autoStopNote = '';
+  } else if (!running && autoStopAt) {
+    if (autoStopFired) { autoStopNote = 'Stopped by the auto-stop timer.'; log(autoStopNote); }
+    autoStopAt = 0; autoStopFired = false;
+  }
+  renderAutoStop();
+}
+function renderAutoStop() {
+  const left = autoStopAt ? Math.max(0, Math.ceil((autoStopAt - Date.now()) / 1000)) : 0;
+  const el = $('autoStopLeft');
+  el.textContent = autoStopFired ? 'Stopping…' : autoStopAt ? `Stops in ${fmtTime(left)}` : autoStopNote;
+  el.classList.toggle('soon', !!autoStopAt && left <= 60);
+  $('autoStopMore').hidden = !autoStopAt;
+}
+function autoStopTick() {
+  if (autoStopAt && Date.now() >= autoStopAt) {
+    if (!autoStopFired) log('Auto-stop timer ran out. Stopping the belt.');
+    autoStopFired = true;
+    autoStopAt = Date.now() + 5000;      // if the belt is still running in 5 s, send Stop again
+    act(() => driver.stop(), 'Auto-stop');
+  }
+  renderAutoStop();
+}
+function renderPresets() {
+  const el = $('presets');
+  el.innerHTML = '';
+  const presets = [1, 2, 3, 4].filter(v => v >= range.min - 1e-6 && v <= range.max + 1e-6);
+  presets.forEach(v => {
+    const b = document.createElement('button');
+    b.className = 'ctl';
+    b.textContent = `${v} km/h`;
+    b.disabled = !driver;
+    b.onclick = () => act(() => driver.setSpeed(v), `${v} km/h`);
+    el.appendChild(b);
+  });
+}
+function clamp(v) {
+  const stepped = Math.round(v / range.inc) * range.inc;
+  return Math.min(range.max, Math.max(range.min, +stepped.toFixed(2)));
+}
+
+// ---------- Control Point command queue ----------
+// FTMS replies to every Control Point write with an indication: 0x80, request opcode, result.
+// Commands are sent one at a time and each waits for its reply.
+let chain = Promise.resolve();
+let pending = null;
+let generation = 0;
+
+function onControlPoint(e) {
+  const dv = e.target.value;
+  log(`CP reply  ${hex(dv)}`);
+  if (dv.getUint8(0) !== 0x80 || !pending) return;
+  const op = dv.getUint8(1), result = dv.getUint8(2);
+  if (op !== pending.op) return;
+  const p = pending; pending = null; clearTimeout(p.timer);
+  if (result === 1) p.resolve();
+  else {
+    if (result === 5) hasControl = false;
+    p.reject(new Error(`${p.label}: pad replied "${CP_RESULT[result] || 'code ' + result}"`));
+  }
+}
+
+function cpCommand(bytes, label) {
+  const gen = generation;
+  const run = async () => {
+    if (gen !== generation) throw new Error(`${label}: cancelled`);
+    const reply = new Promise((resolve, reject) => {
+      pending = { op: bytes[0], label, resolve, reject,
+        timer: setTimeout(() => { pending = null; reject(new Error(`${label}: no reply from the pad`)); }, 4000) };
+    });
+    log(`CP send   ${bytes.map(b => b.toString(16).padStart(2, '0')).join(' ')}  (${label})`);
+    try {
+      await chars.cp.writeValueWithResponse(new Uint8Array(bytes));
+    } catch (err) {
+      if (pending) { clearTimeout(pending.timer); pending = null; }
+      throw err;
+    }
+    return reply;
+  };
+  const result = chain.then(run, run);
+  chain = result.catch(() => {});
+  return result;
+}
+
+async function ensureControl() {
+  if (hasControl) return;
+  await cpCommand([0x00], 'Request control');
+  hasControl = true;
+}
+async function start() {
+  await ensureControl();
+  await cpCommand([0x07], 'Start');
+  running = true; renderSpeed();
+}
+async function stop() {
+  // Stop jumps the queue: cancel anything waiting so it isn't held up.
+  generation++;
+  if (pending) { const p = pending; pending = null; clearTimeout(p.timer); p.reject(new Error(`${p.label}: cancelled by Stop`)); }
+  await ensureControl();
+  await cpCommand([0x08, 0x01], 'Stop');
+  running = false; targetSpeed = null; renderSpeed();
+}
+async function setSpeed(kmh) {
+  const v = clamp(kmh);
+  await ensureControl();
+  if (!running) await start();   // many pads ignore speed changes until the belt is started
+  const raw = Math.round(v * 100);
+  await cpCommand([0x02, raw & 0xff, raw >> 8], `Set speed ${v.toFixed(1)}`);
+  targetSpeed = v; renderSpeed();
+}
+function baseSpeed() { return targetSpeed ?? (currentSpeed || range.min); }
+
+async function act(fn, label) {
+  showError('');
+  if (label) log(`[button] ${label}${driver ? '' : ' (not connected)'}`);
+  if (!driver) return showError('Not connected to the pad.');
+  try { await fn(); }
+  catch (err) { if (!/cancelled/.test(err.message)) showError(err.message); else log(err.message); }
+}
+
+// ---------- FTMS parsing ----------
+function onTreadmillData(e) {
+  const dv = e.target.value;
+  if ($('logFtmsData').checked) log(`data      ${hex(dv)}`);
+  const flags = dv.getUint16(0, true);
+  let o = 2;
+  const has = bit => (flags & (1 << bit)) !== 0;
+  if (!has(0)) { currentSpeed = dv.getUint16(o, true) / 100; o += 2; }   // bit 0 clear = speed present
+  if (has(1)) o += 2;                                                     // average speed
+  if (has(2)) { const d = dv.getUint16(o, true) | (dv.getUint8(o + 2) << 16); $('dist').textContent = (d / 1000).toFixed(2) + ' km'; o += 3; }
+  if (has(3)) o += 4;                                                     // inclination + ramp angle
+  if (has(4)) o += 4;                                                     // elevation gain
+  if (has(5)) o += 1;                                                     // instantaneous pace
+  if (has(6)) o += 1;                                                     // average pace
+  if (has(7)) { const kcal = dv.getUint16(o, true); if (kcal !== 0xffff) $('kcal').textContent = kcal; o += 5; }
+  if (has(8)) o += 1;                                                     // heart rate
+  if (has(9)) o += 1;                                                     // MET
+  if (has(10) && o + 2 <= dv.byteLength) { $('time').textContent = fmtTime(dv.getUint16(o, true)); o += 2; }
+  if (currentSpeed > 0) running = true;
+  renderSpeed();
+}
+
+function onMachineStatus(e) {
+  const dv = e.target.value;
+  log(`status    ${hex(dv)}`);
+  switch (dv.getUint8(0)) {
+    case 0x02: running = false; if (dv.getUint8(1) === 1) targetSpeed = null; break; // stopped (1) or paused (2)
+    case 0x04: running = true; break;                                                 // started / resumed
+    case 0x05: targetSpeed = dv.getUint16(1, true) / 100; break;                      // target speed changed
+    case 0xff: hasControl = false; log('Pad says control was lost'); break;
+  }
+  renderSpeed();
+}
+
+// ---------- ESLinker protocol (service 0xfff0) ----------
+// Copied from a Bluetooth capture of the official Gymax iPhone app talking to this pad.
+// Every frame is: a9 <command> <length> <payload…> <XOR of all preceding bytes>.
+// The pad works in mph×10; this app shows km/h.
+const KMH_PER_MPH = 1.60934;
+const xorSum = bytes => bytes.reduce((a, b) => a ^ b, 0);
+const frame = (...bytes) => [...bytes, xorSum(bytes)];
+const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const toHex = bytes => bytes.map(b => b.toString(16).padStart(2, '0')).join(' ');
+const ES = {
+  hello:     () => frame(0xa9, 0xf2, 0x01, 0x2f),                 // a9 f2 01 2f 75
+  session:   () => frame(0xa9, 0x0a, 0x01, rand(0, 255)),         // random byte, as the official app does
+  query:     () => frame(0xa9, 0xae, 0x01, 0xfe),                 // a9 ae 01 fe f8 (pad answers with its speed)
+  handshake: () => frame(0xa9, 0x08, 0x01, rand(0, 254)),         // answer to a9 08 01 ff 5f
+  // Answer to the pairing challenge a9 08 04 …: two random numbers a, b (1–15), always sent as
+  // [a×b, a, b, a+b]. (The official app uses this order whatever the challenge says.)
+  pair:      () => { const a = rand(1, 15), b = rand(1, 15); return frame(0xa9, 0x08, 0x04, (a * b) & 0xff, a, b, a + b); },
+  ack:       () => frame(0xa9, 0x8e, 0x01, 0x09),                 // a9 8e 01 09 2f: acknowledges a state change
+  info:      () => frame(0xa9, 0xb2, 0x01, 0xfe),                 // a9 b2 01 fe e4: sent when the belt starts
+  start:     () => frame(0xa9, 0xa3, 0x01, 0x01),                 // a9 a3 01 01 0a
+  stop:      () => frame(0xa9, 0xa3, 0x01, 0x00),                 // a9 a3 01 00 0b
+  speed:     mph10 => frame(0xa9, 0x01, 0x01, mph10),
+  keepalive: (state, mph10) => frame(0xa9, 0xa0, 0x03, state, mph10, 0x00),   // sent every second
+};
+// Pad state, from its a9 09 01 <state> messages.
+const PAD_STATE = { 0x00: 'idle', 0x01: 'starting', 0x07: 'counting down', 0x02: 'running', 0x05: 'stopped' };
+const MIN_MPH10 = 6;     // 0.6 mph ≈ 1.0 km/h: the slowest speed seen in the capture
+
+let esWriteChain = Promise.resolve();
+let esGeneration = 0;
+let esState = 0, esSpeed10 = 0;
+let esLastHandshakeAt = 0, esPairedAt = 0, esLastChallengeAt = -Infinity;
+let esTicker = null, esKeepalive = null, esElapsed = 0, esDistanceKm = 0;
+let esLastSpeedAt = 0, esReported10 = -1;   // when the pad last reported its speed, and what it said
+
+// bytes may be an array, or a function returning the bytes at send time (or null to skip).
+// Writes go out one at a time; Stop bumps esGeneration so queued commands are dropped.
+function esWrite(bytes, label, { cancellable = true, quiet = false } = {}) {
+  const gen = esGeneration;
+  const run = async () => {
+    if (cancellable && gen !== esGeneration) throw new Error(`${label}: cancelled`);
+    if (!chars.esWrite) throw new Error(`${label}: not connected`);
+    const out = typeof bytes === 'function' ? bytes() : bytes;
+    if (!out) return;
+    if (!quiet) log(`ES send   ${toHex(out)}  (${label})`);
+    const data = new Uint8Array(out);
+    const t0 = performance.now();
+    if (chars.esWrite.properties.write) await chars.esWrite.writeValueWithResponse(data);
+    else await chars.esWrite.writeValueWithoutResponse(data);
+    const ms = performance.now() - t0;
+    if (ms > 250) log(`          (write took ${ms.toFixed(0)} ms)`);
+  };
+  const result = esWriteChain.then(run, run);
+  esWriteChain = result.catch(() => {});
+  return result;
+}
+
+// Replies and keep-alives: only the newest one matters. If one of the same kind is already
+// waiting in the queue, update it instead of queuing another, and drop it if it went stale.
+const esSlot = {};
+function esLatest(kind, makeFrame, maxAgeMs = 1000, opts = {}) {
+  const queued = esSlot[kind] != null;
+  esSlot[kind] = { makeFrame, at: performance.now() };
+  if (queued) return;
+  esWrite(() => {
+    const slot = esSlot[kind];
+    esSlot[kind] = null;
+    if (!slot) return null;
+    const age = performance.now() - slot.at;
+    if (age > maxAgeMs) { log(`          (dropped stale ${kind}, ${age.toFixed(0)} ms old)`); return null; }
+    return slot.makeFrame();
+  }, kind, { cancellable: false, ...opts }).catch(err => { esSlot[kind] = null; log(err.message, 'e'); });
+}
+
+function waitFor(cond, ms) {
+  return new Promise(resolve => {
+    const t0 = performance.now();
+    const check = () => {
+      if (cond()) return resolve(true);
+      if (performance.now() - t0 > ms) return resolve(false);
+      setTimeout(check, 50);
+    };
+    check();
+  });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const mph10ToKmh = m => Math.round(m / 10 * KMH_PER_MPH * 10) / 10;
+
+function onEsNotify(e) {
+  const dv = e.target.value;
+  const b = Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+  if (b[0] !== 0xa9 || b.length < 4) return;
+  const now = performance.now();
+
+  switch (b[1]) {
+    case 0x08:
+      if (b[2] === 0x01 && b[3] === 0xff) {          // handshake request
+        esLastHandshakeAt = now;
+        esLatest('handshake reply', ES.handshake);
+      } else if (b[2] === 0x04) {                     // pairing challenge (the pad sends it twice)
+        if (now - esLastChallengeAt > 500) {
+          esLastChallengeAt = now;
+          esLatest('pair reply', () => { esPairedAt = performance.now(); return ES.pair(); });
+        }
+      }
+      return;
+    case 0x09: {                                       // pad state changed
+      const prev = esState;
+      esState = b[3];
+      if (esState !== prev) log(`Pad state: ${PAD_STATE[esState] || '0x' + esState.toString(16)}`);
+      esLatest('ack', ES.ack);
+      if (esState === 0x01) esLatest('info', ES.info);
+      if (esState === 0x02) esLatest('query', ES.query);
+      running = [0x01, 0x07, 0x02].includes(esState);
+      if (esState === 0x05) { running = false; targetSpeed = null; }
+      if (!running) currentSpeed = 0;
+      renderSpeed();
+      return;
+    }
+    case 0xe0:                                         // speed report: a9 e0 01 <mph×10>
+    case 0xf4:                                         // speed answer to query: a9 f4 01 <mph×10>
+      esLastSpeedAt = now;
+      if (b[3] !== esReported10) {
+        esReported10 = b[3];
+        log(`Pad speed: ${(b[3] / 10).toFixed(1)} mph = ${mph10ToKmh(b[3]).toFixed(1)} km/h (${b[1] === 0xe0 ? 'report' : 'query answer'})`);
+      }
+      esSpeed10 = b[3];
+      currentSpeed = running ? mph10ToKmh(b[3]) : 0;
+      renderSpeed();
+      return;
+  }
+}
+
+function stopEsTicker() {
+  clearInterval(esTicker); esTicker = null;
+  clearInterval(esKeepalive); esKeepalive = null;
+}
+
+async function setupEslinker() {
+  stopEsTicker();
+  esGeneration++; esWriteChain = Promise.resolve();
+  for (const k of Object.keys(esSlot)) esSlot[k] = null;
+  esState = 0; esSpeed10 = 0; esLastHandshakeAt = 0; esPairedAt = 0; esLastChallengeAt = -Infinity;
+  esElapsed = 0; esDistanceKm = 0; esLastSpeedAt = 0; esReported10 = -1;
+  range = { min: mph10ToKmh(MIN_MPH10), max: 6.0, inc: 0.1 };
+  setControls(false);
+  $('status').innerHTML = `Pairing with <b>${escapeHtml(device.name || 'device')}</b>…`;
+  log('ESLinker protocol detected (service 0xfff0). Pairing.');
+
+  listen(chars.esNotify, 'es', onEsNotify);
+  try { await chars.esNotify.startNotifications(); } catch { /* already on */ }
+
+  // Same opening as the official app. The pad then asks for the handshake and pairing,
+  // which onEsNotify answers straight away.
+  await withTimeout(esWrite(ES.hello(), 'hello'), STEP_TIMEOUT_MS, 'sending hello');
+  await withTimeout(esWrite(ES.session(), 'session'), STEP_TIMEOUT_MS, 'sending session');
+  await withTimeout(esWrite(ES.query(), 'query'), STEP_TIMEOUT_MS, 'sending query');
+
+  // Paired = a pairing reply went out and the pad hasn't asked for a new handshake since.
+  const paired = await waitFor(() =>
+    esPairedAt > 0 && esLastHandshakeAt < esPairedAt && performance.now() - esPairedAt > 1500, 10000);
+  ensureConnected('pairing');
+  if (!paired) {
+    const err = new Error('the pad did not accept pairing');
+    err.noRetry = true;      // repeated failed pairings seem to make the pad refuse this PC for a while
+    throw err;
+  }
+  log(`Paired. (${sinceConnect()})`);
+
+  // The official app sends this every second for as long as it's connected.
+  esKeepalive = setInterval(() => esLatest('keepalive', () => ES.keepalive(esState, esSpeed10), 1500, { quiet: true }), 1000);
+
+  driver = {
+    name: 'ESLinker',
+    async start() {
+      await esWrite(ES.start(), 'Start');
+      running = true; renderSpeed();
+    },
+    async stop() {
+      esGeneration++;                    // drop anything queued so Stop goes out next
+      await esWrite(ES.stop(), 'Stop');
+      running = false; targetSpeed = null; renderSpeed();
+    },
+    async setSpeed(kmh) {
+      const v = clamp(kmh);
+      const gen = esGeneration;
+      if (esState !== 0x02) {
+        // Start first and wait for the countdown to finish, as the official app does.
+        if (!running && ![0x01, 0x07].includes(esState)) await this.start();
+        $('target').textContent = 'Starting…';
+        const ok = await waitFor(() => esState === 0x02 || gen !== esGeneration, 8000);
+        if (gen !== esGeneration) throw new Error('Speed change cancelled by Stop');
+        if (!ok) throw new Error('The belt didn\'t start, so the speed wasn\'t changed');
+      }
+      const mph10 = Math.max(MIN_MPH10, Math.round(v * 10 / KMH_PER_MPH));
+      await esWrite(ES.speed(mph10), `Set speed ${v.toFixed(1)} km/h (${(mph10 / 10).toFixed(1)} mph)`);
+      esSpeed10 = mph10;
+      // The pad only takes 0.1 mph steps (≈0.16 km/h), so show the speed it will actually run at.
+      targetSpeed = mph10ToKmh(mph10); renderSpeed();
+    },
+  };
+
+  // The pad reports speed only, so time and distance are counted here while the belt moves.
+  esTicker = setInterval(() => {
+    // If the pad hasn't reported its speed for 2 s while the belt runs, ask it, so the
+    // speed shown follows the belt as it speeds up or slows down.
+    if (esState === 0x02 && performance.now() - esLastSpeedAt > 2000) esLatest('query', ES.query, 1000, { quiet: true });
+    if (!running || currentSpeed <= 0) return;
+    esElapsed++;
+    esDistanceKm += currentSpeed / 3600;
+    $('time').textContent = fmtTime(esElapsed);
+    $('dist').textContent = esDistanceKm.toFixed(2) + ' km';
+  }, 1000);
+
+  setControls(true);
+  renderPresets();
+  $('range').innerHTML = `Speed ${range.min.toFixed(1)}–${range.max.toFixed(1)} km/h. Press <kbd>Esc</kbd> at any time to stop the belt.`;
+  log('ESLinker ready.');
+}
+
+// ---------- Connection ----------
+function extraServices() {
+  return $('extraSvcs').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    .map(s => /^(0x)?[0-9a-f]{4}$/.test(s) ? parseInt(s.replace(/^0x/, ''), 16) : s);
+}
+
+// Devices this page has already been allowed to use (Chrome/Edge support varies; may need
+// chrome://flags/#enable-web-bluetooth-new-permissions-backend on older versions).
+async function rememberedDevice() {
+  const id = localStorage.getItem('lastDeviceId');
+  if (!id || !navigator.bluetooth.getDevices) return null;
+  try {
+    const devices = await navigator.bluetooth.getDevices();
+    return devices.find(d => d.id === id) || null;
+  } catch { return null; }
+}
+
+function useDevice(d) {
+  if (device !== d) d.addEventListener('gattserverdisconnected', onDisconnected);
+  device = d;
+  localStorage.setItem('lastDeviceId', d.id);
+}
+
+async function connect(acceptAll) {
+  showError('');
+  if (!acceptAll) {
+    const known = await rememberedDevice();
+    if (known) {
+      log(`Using the pad picked last time [${known.id}]`);
+      useDevice(known);
+      await openGatt();
+      if (device.gatt.connected) return;
+      log('Remembered pad didn\'t connect. Opening the chooser instead.', 'e');
+    }
+  }
+  const optionalServices = [...OPTIONAL_SERVICES, ...extraServices()];
+  const filters = [
+    { services: [FTMS] },
+    { services: [0xfff0] },                                  // ESLinker-style pads (if they advertise it)
+    ...NAME_PREFIXES.map(namePrefix => ({ namePrefix })),
+  ];
+  const options = acceptAll ? { acceptAllDevices: true, optionalServices } : { filters, optionalServices };
+  let picked;
+  try {
+    picked = await navigator.bluetooth.requestDevice(options);
+  } catch (err) {
+    if (err.name !== 'NotFoundError') showError(err.message);   // NotFoundError = user closed the chooser
+    return;
+  }
+  useDevice(picked);
+  await openGatt();
+}
+
+let connecting = false;
+let connectedAt = 0;
+// One attempt only: the ESLinker pad refuses this PC for a while after a session that
+// ends without pairing, so automatic retries just hit that lockout.
+const STEP_TIMEOUT_MS = 8000;
+
+function withTimeout(promise, ms, step) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out ${step}`)), ms); }),
+  ]);
+}
+const sinceConnect = () => `+${((performance.now() - connectedAt) / 1000).toFixed(2)} s`;
+
+async function openGatt() {
+  $('dropped').hidden = true;
+  $('notFtms').hidden = true;
+  showError('');
+  $('status').innerHTML = `Connecting to <b>${escapeHtml(device.name || 'device')}</b>…`;
+  connecting = true;
+  log(`Connecting to ${device.name || '(no name)'} [${device.id}]`);
+  let linkedAt = 0;   // kept here because onDisconnected resets connectedAt
+  try {
+    const server = await withTimeout(device.gatt.connect(), 15000, 'connecting');
+    connectedAt = linkedAt = performance.now();
+    log('GATT connected');
+    if (!(await openEslinkerFast(server))) {
+      await discover(server);
+      await setupFtms();
+    }
+    connecting = false;
+    userDisconnect = false;
+    $('status').innerHTML = `Connected to <b>${escapeHtml(device.name || 'device')}</b>`;
+    $('connect').hidden = true; $('connectAll').hidden = true; $('disconnect').hidden = false;
+  } catch (err) {
+    connecting = false;
+    log(`Connection failed: ${err.message}`, 'e');
+    if (device.gatt.connected) device.gatt.disconnect();
+    const quickDrop = /disconnected/i.test(err.message) && linkedAt && performance.now() - linkedAt < 2000;
+    const noLink = !linkedAt && /connection attempt failed/i.test(err.message);
+    showError(quickDrop
+      ? `The pad hung up straight away. It does this for a while after a session that didn't pair. Unplug the pad for 5 minutes, then connect once.`
+      : noLink
+        ? `Windows couldn't reach the pad (no connection was made). Check the pad shows signal bars in the chooser, then try Connect again.`
+        : `Couldn't connect: ${err.message}. Copy the log and share it.`);
+    $('status').textContent = 'Not connected';
+    $('discovery').open = true;
+  }
+}
+
+// ESLinker pads: go straight to service 0xfff0 and start pairing, as the official app does.
+// Returns false if the pad doesn't have that service (then full discovery runs instead).
+async function openEslinkerFast(server) {
+  let svc;
+  try {
+    svc = await withTimeout(server.getPrimaryService(0xfff0), STEP_TIMEOUT_MS, 'finding the pad\'s service');
+  } catch (err) {
+    if (err.name === 'NotFoundError') return false;
+    throw err;
+  }
+  log(`Found service 0xfff0 (${sinceConnect()})`);
+  chars = {}; allChars = [];
+  chars.esNotify = await withTimeout(svc.getCharacteristic(0xfff1), STEP_TIMEOUT_MS, 'finding the notify channel');
+  chars.esWrite = await withTimeout(svc.getCharacteristic(0xfff2), STEP_TIMEOUT_MS, 'finding the write channel');
+  allChars = [{ ch: chars.esNotify, svc: svc.uuid }, { ch: chars.esWrite, svc: svc.uuid }];
+  listen(chars.esNotify, 'log', e => log(`notify    (${e.target.value.byteLength} bytes): ${hex(e.target.value)}`));
+  await withTimeout(chars.esNotify.startNotifications(), STEP_TIMEOUT_MS, 'subscribing to the pad');
+  log(`Subscribed (${sinceConnect()})`);
+  $('services').innerHTML = '<p class="hint">ESLinker pad: using service 0xfff0 (0xfff1 notify, 0xfff2 write). Full discovery skipped to pair quickly.</p>';
+  $('rawWrite').hidden = true;
+  await setupEslinker();
+  return true;
+}
+
+function ensureConnected(step) {
+  if (!device.gatt.connected) throw new Error(`pad disconnected during ${step}`);
+}
+
+async function discover(server) {
+  chars = {}; allChars = [];
+  ensureConnected('service lookup');
+  const services = await server.getPrimaryServices();
+  const container = $('services');
+  container.innerHTML = '';
+  if (!services.length) container.innerHTML = '<p class="hint">No accessible services. Try adding the pad\'s service UUID under "Extra service UUIDs" and reconnect.</p>';
+  for (const svc of services) {
+    const block = document.createElement('div');
+    block.className = 'svc';
+    block.innerHTML = `<h3></h3><ul></ul>`;
+    block.querySelector('h3').textContent = uuidLabel(svc.uuid);
+    container.appendChild(block);
+    log(`Service   ${uuidLabel(svc.uuid)}`);
+    let list = [];
+    ensureConnected('characteristic lookup');
+    try { list = await svc.getCharacteristics(); } catch (err) { log(`  (couldn't list characteristics: ${err.message})`, 'e'); }
+    for (const ch of list) {
+      const p = ch.properties;
+      const props = ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => p[k]).join(', ');
+      const li = document.createElement('li');
+      li.innerHTML = `<span></span> <span class="props"></span>`;
+      li.firstChild.textContent = uuidLabel(ch.uuid);
+      li.lastChild.textContent = `[${props}]`;
+      block.querySelector('ul').appendChild(li);
+      log(`  Char    ${uuidLabel(ch.uuid)} [${props}]`);
+      allChars.push({ ch, svc: svc.uuid });
+      const s = shortUuid(ch.uuid);
+      if (shortUuid(svc.uuid) === FTMS) {
+        if (s === C.treadmillData) chars.data = ch;
+        if (s === C.speedRange) chars.range = ch;
+        if (s === C.controlPoint) chars.cp = ch;
+        if (s === C.machineStatus) chars.status = ch;
+      }
+      if (shortUuid(svc.uuid) === 0xfff0) {
+        if (s === 0xfff1) chars.esNotify = ch;
+        if (s === 0xfff2) chars.esWrite = ch;
+      }
+      // Subscribe straight away: some pads hang up if nobody is listening within a few seconds.
+      if (shortUuid(svc.uuid) !== FTMS && (p.notify || p.indicate)) {
+        try {
+          listen(ch, 'log', e => log(`notify    ${uuidLabel(ch.uuid)} (${e.target.value.byteLength} bytes): ${hex(e.target.value)}`));
+          await ch.startNotifications();
+          log(`    subscribed`);
+        } catch (err) { log(`    couldn't subscribe: ${err.message}`, 'e'); }
+      }
+    }
+  }
+  // Read plain values last (device name, model…): useful but not urgent.
+  for (const { ch, svc } of allChars) {
+    if (!ch.properties.read || shortUuid(svc) === FTMS || !device.gatt.connected) continue;
+    try {
+      const v = await ch.readValue();
+      const text = new TextDecoder().decode(v).replace(/[^\x20-\x7e]/g, '');
+      log(`  ${uuidLabel(ch.uuid)} = ${hex(v)}${text.length >= 2 ? `  "${text}"` : ''}`);
+    } catch { /* some characteristics refuse reads */ }
+  }
+  ensureConnected('discovery');
+  // Raw write picker
+  const sel = $('rawChar');
+  sel.innerHTML = '';
+  allChars.filter(({ ch }) => ch.properties.write || ch.properties.writeWithoutResponse).forEach(({ ch }, i) => {
+    const opt = document.createElement('option');
+    opt.value = allChars.findIndex(x => x.ch === ch);
+    opt.textContent = uuidLabel(ch.uuid);
+    sel.appendChild(opt);
+  });
+  $('rawWrite').hidden = sel.options.length === 0;
+}
+
+async function setupFtms() {
+  hasControl = false; running = false; targetSpeed = null; pending = null; chain = Promise.resolve();
+  if (!chars.cp && chars.esNotify && chars.esWrite) {
+    await setupEslinker();
+    return;
+  }
+  if (!chars.cp) {
+    setControls(false);
+    $('notFtms').hidden = false;
+    $('discovery').open = true;
+    log('No FTMS Control Point found. Controls disabled.', 'e');
+    return;
+  }
+  if (chars.range) {
+    try {
+      const v = await chars.range.readValue();
+      range = { min: v.getUint16(0, true) / 100, max: v.getUint16(2, true) / 100, inc: (v.getUint16(4, true) / 100) || 0.1 };
+      log(`Speed range ${range.min}–${range.max} km/h, step ${range.inc}`);
+    } catch (err) { log(`Couldn't read speed range: ${err.message}`, 'e'); }
+  }
+  $('range').innerHTML = `Speed ${range.min.toFixed(1)}–${range.max.toFixed(1)} km/h. Press <kbd>Esc</kbd> at any time to stop the belt.`;
+  await chars.cp.startNotifications();
+  listen(chars.cp, 'ftms', onControlPoint);
+  if (chars.data) {
+    await chars.data.startNotifications();
+    listen(chars.data, 'ftms', onTreadmillData);
+  }
+  if (chars.status) {
+    await chars.status.startNotifications();
+    listen(chars.status, 'ftms', onMachineStatus);
+  }
+  driver = { name: 'FTMS', start, stop, setSpeed };
+  setControls(true);
+  renderPresets();
+  log('FTMS ready');
+}
+
+function onDisconnected() {
+  setControls(false);
+  driver = null;
+  autoStopAt = 0; autoStopFired = false; renderAutoStop();
+  stopEsTicker();
+  chars = {};
+  if (pending) { clearTimeout(pending.timer); pending = null; }
+  $('status').textContent = 'Not connected';
+  log(`Disconnected${connectedAt ? ` after ${((performance.now() - connectedAt) / 1000).toFixed(1)} s` : ''}`, 'e');
+  connectedAt = 0;
+  if (connecting) return;   // openGatt is retrying
+  if (userDisconnect) {
+    $('connect').hidden = false; $('connectAll').hidden = false; $('disconnect').hidden = true;
+  } else {
+    $('dropped').hidden = false;
+  }
+}
+
+function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// ---------- Wiring ----------
+if (!navigator.bluetooth) {
+  $('noBluetooth').hidden = false;
+  $('connect').disabled = true; $('connectAll').disabled = true;
+}
+$('connect').onclick = () => connect(false);
+$('connectAll').onclick = () => connect(true);
+$('disconnect').onclick = () => { userDisconnect = true; device?.gatt.disconnect(); };
+$('reconnect').onclick = () => device && openGatt();
+$('start').onclick = () => act(() => driver.start(), 'Start');
+$('stop').onclick = () => act(() => driver.stop(), 'Stop');
+$('faster').onclick = () => act(() => driver.setSpeed(baseSpeed() + STEP), '+0.5');
+$('slower').onclick = () => act(() => driver.setSpeed(baseSpeed() - STEP), '−0.5');
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && driver) { e.preventDefault(); act(() => driver.stop(), 'Esc (stop)'); }
+});
+
+$('rawSend').onclick = async () => {
+  showError('');
+  const entry = allChars[+$('rawChar').value];
+  const bytes = $('rawHex').value.replace(/0x/gi, '').split(/[\s,]+/).filter(Boolean).map(h => parseInt(h, 16));
+  if (!entry || !bytes.length || bytes.some(b => isNaN(b) || b < 0 || b > 255)) return showError('Enter bytes as hex, like "f7 a2 01".');
+  try {
+    const data = new Uint8Array(bytes);
+    log(`raw send  ${uuidLabel(entry.ch.uuid)}: ${hex(new DataView(data.buffer))}`);
+    if (entry.ch.properties.write) await entry.ch.writeValueWithResponse(data);
+    else await entry.ch.writeValueWithoutResponse(data);
+  } catch (err) { showError(`Raw write failed: ${err.message}`); }
+};
+
+try { $('autoStop').value = localStorage.getItem('autoStopMin') ?? '60'; } catch { /* storage blocked: keep default */ }
+if (!$('autoStop').value) $('autoStop').value = '60';
+$('autoStop').onchange = () => {
+  try { localStorage.setItem('autoStopMin', $('autoStop').value); } catch { /* ignore */ }
+  // Changing the setting while the belt runs restarts the countdown from now.
+  autoStopFired = false;
+  autoStopAt = running && autoStopMinutes() ? Date.now() + autoStopMinutes() * 60000 : 0;
+  log(`Auto-stop ${autoStopMinutes() ? `set to ${autoStopMinutes()} min` : 'off'}`);
+  renderAutoStop();
+};
+$('autoStopMore').onclick = () => {
+  autoStopAt = (autoStopFired ? Date.now() : autoStopAt) + 15 * 60000;
+  autoStopFired = false;
+  log('Auto-stop: 15 more minutes');
+  renderAutoStop();
+};
+setInterval(autoStopTick, 1000);
+
+// When the page closes or reloads with the belt moving, send Stop first. The page may be
+// gone before the write completes, so this is a backup, not a guarantee.
+let closingStop = null;     // the Stop write sent on close, so pagehide can wait for it
+function stopOnClose() {
+  if (closingStop || !running || !device?.gatt.connected) return closingStop;
+  closingStop = Promise.resolve();
+  const send = (ch, bytes) => {
+    const data = new Uint8Array(bytes);
+    return ch.properties.write ? ch.writeValueWithResponse(data) : ch.writeValueWithoutResponse(data);
+  };
+  try {
+    if (chars.esWrite) closingStop = send(chars.esWrite, ES.stop()).catch(() => {});
+    else if (chars.cp) closingStop = (hasControl ? Promise.resolve() : send(chars.cp, [0x00]))
+      .then(() => send(chars.cp, [0x08, 0x01])).catch(() => {});
+  } catch { /* page is closing; nothing more to do */ }
+  return closingStop;
+}
+window.addEventListener('beforeunload', stopOnClose);   // fires slightly earlier, giving the write more time
+
+// Hang up properly when the page closes or reloads. Some pads stay "taken"
+// after a connection vanishes without a clean disconnect. If a Stop is on its way,
+// hang up once it has gone out (the browser closes the connection anyway if the page goes first).
+window.addEventListener('pagehide', () => {
+  if (!device?.gatt.connected) return;
+  userDisconnect = true;
+  const stopping = stopOnClose();
+  if (stopping) stopping.finally(() => device?.gatt.disconnect());
+  else device.gatt.disconnect();
+});
+
+$('extraSvcs').value = localStorage.getItem('extraSvcs') || '';
+$('extraSvcs').onchange = () => localStorage.setItem('extraSvcs', $('extraSvcs').value);
+$('clearLog').onclick = () => { logEl.innerHTML = ''; logLines = []; saveLog(); };
+window.addEventListener('pagehide', saveLog);
+$('copyLog').onclick = async () => {
+  await navigator.clipboard.writeText(logEl.innerText);
+  $('copyLog').textContent = 'Copied';
+  setTimeout(() => $('copyLog').textContent = 'Copy log', 1500);
+};
+
+restoreLog();
+renderPresets();
+renderSpeed();
+</script>
+</body>
+</html>

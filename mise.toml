@@ -1,0 +1,6 @@
+[tools]
+node = "lts"
+
+[tasks.serve]
+description = "Serve the walking pad app at http://localhost:8080"
+run = "node server.js"
